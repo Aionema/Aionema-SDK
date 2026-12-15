@@ -9,12 +9,12 @@ permissions:
 env:
   PYTHONDONTWRITEBYTECODE: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  PIP_NO_INDEX: "1"
 
 jobs:
   verify:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.10", "3.13", "3.14"]
     steps:
@@ -25,10 +25,14 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Run the contract and every first-party example
+        env:
+          PIP_NO_INDEX: "1"
         run: |
           python -B -S -m unittest discover -s tests
           python -B scripts/check_examples.py
       - name: Build and verify the wheel outside the checkout
+        env:
+          PIP_NO_INDEX: "1"
         run: |
           python -B build_sdk.py
           python -m pip install --no-index --no-deps dist/*.whl
