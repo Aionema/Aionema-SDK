@@ -60,7 +60,7 @@ aionema-plugin run hello.aionema-plugin --text Mira --config '{"greeting":"Welco
 
 The packaged command returns `Welcome, Mira!`. The override applies to this run. `check`, `inspect`, `pack` and `unpack` read files without executing plugin code. Use `run` with trusted code and dependencies.
 
-In a [compatible Aionema host](https://github.com/Aionema/Aionema/blob/main/docs/guides/plugins.en.md), import the file under **Plugins**, install `demo.hello`, review `reply` and enable the plugin. Try `/demo.hello:hello Mira`. The host needs Python and support for the embedded runtime protocol v1. The developer SDK stays on your machine.
+In a [compatible Aionema host](https://docs.aionema.chat/en/plugins/), import the file under **Plugins**, install `demo.hello`, review `reply` and enable the plugin. Try `/demo.hello:hello Mira`. The host needs Python and support for the embedded runtime protocol v1. The developer SDK stays on your machine.
 
 ## Prepare a catalog entry
 

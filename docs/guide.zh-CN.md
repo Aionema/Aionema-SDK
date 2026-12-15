@@ -313,7 +313,7 @@ SDK 版本为 `0.2.0-alpha.2`，Python 元数据中记作 `0.2.0a2`。新插件�
 
 ### 在兼容宿主上验收
 
-准备[支持内嵌运行模块的恒宇](https://github.com/Aionema/Aionema/blob/main/docs/guides/plugins.zh-CN.md)和 Python 3.10+。兼容性取决于 `aionema.plugin.v1` 清单、运行模块协议 1 和插件声明的能力。早期 alpha 版可能使用其他包结构。迁移旧版双字段插件包时，用本版 SDK 从原始源码目录重新打包，并更新插件版本。
+准备[支持内嵌运行模块的恒宇](https://docs.aionema.chat/plugins/)和 Python 3.10+。兼容性取决于 `aionema.plugin.v1` 清单、运行模块协议 1 和插件声明的能力。早期 alpha 版可能使用其他包结构。迁移旧版双字段插件包时，用本版 SDK 从原始源码目录重新打包，并更新插件版本。
 
 1. 打开「插件 → 导入原生包」，选择文件并点「导入本机目录」。搜索 `demo.hello` 并安装。新安装的插件默认停用。
 2. 在测试用 LifeId 上核对版本、配置和 `reply` 权限，点「授权并启用」。打开「调试组件」，给 `hello` 输入 `Mira` 并运行。调试时使用已保存的配置和临时空存储。

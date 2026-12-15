@@ -313,7 +313,7 @@ The SDK version is `0.2.0-alpha.2` (`0.2.0a2` in Python metadata). The starter p
 
 ### Verify on a compatible host
 
-Use a [host with embedded runtime support](https://github.com/Aionema/Aionema/blob/main/docs/guides/plugins.en.md) and Python 3.10+. Compatibility depends on `aionema.plugin.v1`, runtime protocol 1 and the requested capabilities. Older alpha builds may expect a different package shape. To migrate a previous two-field package, rebuild from the original source directory with this SDK and a new plugin version.
+Use a [host with embedded runtime support](https://docs.aionema.chat/en/plugins/) and Python 3.10+. Compatibility depends on `aionema.plugin.v1`, runtime protocol 1 and the requested capabilities. Older alpha builds may expect a different package shape. To migrate a previous two-field package, rebuild from the original source directory with this SDK and a new plugin version.
 
 1. Open **Plugins → Import native plugin**, select the file and choose **Import into local catalog**. Find `demo.hello` and install it. New installations start disabled.
 2. On a test LifeId, check the version, settings and `reply` grant. Select **Authorize and enable**. In the component debugger, run `hello` with input `Mira`. It uses saved settings and temporary empty storage.

@@ -60,7 +60,7 @@ aionema-plugin run hello.aionema-plugin --text Mira --config '{"greeting":"Welco
 
 这次返回 `Welcome, Mira!`，问候语只在本次模拟中生效。`check`、`inspect`、`pack` 和 `unpack` 静态处理文件。`run` 会执行代码，请使用可信插件和依赖。
 
-在[支持内嵌运行模块协议 v1 的恒宇](https://github.com/Aionema/Aionema/blob/main/docs/guides/plugins.zh-CN.md)中，打开「插件」导入文件，安装 `demo.hello`，核对 `reply` 权限并启用。发送 `/demo.hello:hello Mira` 即可试用。宿主需要 Python，无需安装开发用的 SDK。
+在[支持内嵌运行模块协议 v1 的恒宇](https://docs.aionema.chat/plugins/)中，打开「插件」导入文件，安装 `demo.hello`，核对 `reply` 权限并启用。发送 `/demo.hello:hello Mira` 即可试用。宿主需要 Python，无需安装开发用的 SDK。
 
 ## 准备收录资料
 
