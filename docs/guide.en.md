@@ -4,7 +4,7 @@
 
 Create a greeting command, test it with two inputs and hand a single `.aionema-plugin` file to a host operator. The nine examples below use synthetic data, so you can also try tools, hooks and model calls without a running Aionema instance.
 
-[First command](#start) · [Templates](#templates) · [Tests](#tests) · [Configuration](#settings) · [Tools](#tools) · [Hooks](#hooks) · [Events](#events) · [History and models](#services) · [Images](#images) · [Dependencies](#wheels) · [Release](#release) · [Troubleshooting](#debug)
+[First command](#start) · [Templates](#templates) · [Tests](#tests) · [Configuration](#settings) · [Tools](#tools) · [Hooks](#hooks) · [Events](#events) · [History and models](#services) · [Images](#images) · [Dependencies](#wheels) · [Release](#release) · [Catalog submission](#catalog) · [Troubleshooting](#debug)
 
 <a id="start"></a>
 
@@ -309,7 +309,7 @@ python -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('demo.hell
 - **Test the artifact.** `run` on the package executes its embedded module. The expected reply is `Hello, Mira!`. Running a source directory uses the installed SDK's runtime, including when you point it at an unpacked directory.
 - **Hand off the release.** Share the package, its full SHA-256 through a trusted channel, the source revision, permissions, optional wheels and a sample call. The package is UTF-8 JSON with `manifest`, `code` and `runtime`, up to 512 KiB total. The manifest allows 64 KiB, the entry and runtime modules 128 KiB each. Extra plugin files stay in the repository.
 
-The SDK version is `0.2.0-alpha.1` (`0.2.0a1` in Python metadata). The starter plugin and the nine examples use `0.1.0-alpha.1`. Bump the plugin version when shipping changed contents, including a new embedded runtime. Keep the same ID for an update. Use `0.1.0-alpha.2` for the next tutorial build. A plugin version may also use `X.Y.Z`.
+The SDK version is `0.2.0-alpha.2` (`0.2.0a2` in Python metadata). The starter plugin and the nine examples use `0.1.0-alpha.1`. Bump the plugin version when shipping changed contents, including a new embedded runtime. Keep the same ID for an update. Use `0.1.0-alpha.2` for the next tutorial build. A plugin version may also use `X.Y.Z`.
 
 ### Verify on a compatible host
 
@@ -318,6 +318,47 @@ Use a [host with embedded runtime support](https://github.com/Aionema/Aionema/bl
 1. Open **Plugins → Import native plugin**, select the file and choose **Import into local catalog**. Find `demo.hello` and install it. New installations start disabled.
 2. On a test LifeId, check the version, settings and `reply` grant. Select **Authorize and enable**. In the component debugger, run `hello` with input `Mira`. It uses saved settings and temporary empty storage.
 3. In a local test chat send `/demo.hello:hello Mira`. With default settings expect `Hello, Mira!`. The short form `/hello Mira` works for unique, unreserved names. Disable the plugin when finished.
+
+<a id="catalog"></a>
+
+## Prepare a catalog submission
+
+From `hello`, use the package you tested above. This local exercise uses a sample publisher, repository, commit and date. The CLI parses the files without importing the plugin or contacting GitHub.
+
+```sh
+aionema-plugin catalog demo.hello-0.1.0-alpha.1.aionema-plugin \
+  --out ../catalog-preview/plugins \
+  --publisher "Example Team" \
+  --repository https://github.com/example/hello \
+  --revision 0123456789abcdef0123456789abcdef01234567 \
+  --notes-zh "新增可配置的问候语。" \
+  --notes-en "Add a configurable greeting." \
+  --released 2026-12-15 \
+  --platforms linux,macos,windows
+aionema-plugin inspect ../catalog-preview/plugins/packages/demo.hello/0.1.0-alpha.1.aionema-plugin
+```
+
+Open `../catalog-preview/plugins/index.json`. The `aionema.catalog.v1` index contains one record in `releases`. Compare its `manifest` and `runtime` with the inspection output. Compare `sha256` and `bytes` with the original package. The package digest covers every byte, including whitespace. The runtime digest covers the embedded module.
+
+You can pass a source directory in place of the package. The CLI then builds with the current SDK, just like `pack`. To submit exactly what you tested, pass the tested file.
+
+| Input | What to provide |
+| --- | --- |
+| `--out` | The target `plugins/` directory. The CLI creates it if needed or appends to its current index. |
+| `--publisher` and `--repository` | Up to 100 characters for the publisher. Use `https://github.com/owner/repo` without a trailing slash or `.git`. Keep both values unchanged for the same plugin ID. |
+| `--revision` | The full lowercase Git commit ID of the plugin source, 40 or 64 hexadecimal digits. |
+| `--released` | A valid calendar date in `YYYY-MM-DD` format. |
+| `--notes-zh` and `--notes-en` | A nonempty release note in each language, up to 1,000 characters each. Describe new permissions or dependencies. |
+| `--platforms` | Comma-separated platform names, each used once. Omit the option for all three defaults. List only the platforms you support. |
+
+The index holds up to 2,048 releases and 8 MiB. A plugin ID and version identify a single release, including a withdrawn one. The CLI refuses to replace an existing package. For an update, increment the plugin version and repeat the checks.
+
+### Request review in Aionema
+
+1. Choose your own plugin ID for distribution. Keep `demo.*` and `dev.*` for local practice. Build from the reviewed plugin source, check `git status --short` and record `git rev-parse HEAD` in that repository.
+2. On a branch of a current [Aionema/Aionema](https://github.com/Aionema/Aionema) checkout, use its `plugins/` directory as `--out`, for example `../Aionema/plugins` from a sibling plugin project. Run the command with your real publisher, repository, commit, date, platforms and notes. Append to the existing index so other releases stay intact.
+3. Review the change to `plugins/index.json` and the new `plugins/packages/<id>/<version>.aionema-plugin`. Check the manifest, permissions, dependencies and both digests. Share only public code and synthetic test inputs.
+4. When you choose to submit, include those two files in a pull request to `Aionema/Aionema`. Link the source commit and describe a reproducible test and expected result for maintainers. The CLI leaves Git commits, uploads and review requests to you.
 
 <a id="debug"></a>
 

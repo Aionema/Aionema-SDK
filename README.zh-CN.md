@@ -23,7 +23,7 @@ python -m pip install --no-index --no-build-isolation .
 aionema-plugin --version
 ```
 
-Windows PowerShell 下用 `py -3 -m venv .venv` 创建环境，再用 `.\.venv\Scripts\Activate.ps1` 激活。命令行显示 `0.2.0-alpha.1`，Python 包版本为 `0.2.0a1`。在仓库根目录也可以直接用 `python -m aionema_plugin`。
+Windows PowerShell 下用 `py -3 -m venv .venv` 创建环境，再用 `.\.venv\Scripts\Activate.ps1` 激活。命令行显示 `0.2.0-alpha.2`，Python 包版本为 `0.2.0a2`。在仓库根目录也可以直接用 `python -m aionema_plugin`。
 
 ## 写一条命令
 
@@ -61,6 +61,24 @@ aionema-plugin run hello.aionema-plugin --text Mira --config '{"greeting":"Welco
 这次返回 `Welcome, Mira!`，问候语只在本次模拟中生效。`check`、`inspect`、`pack` 和 `unpack` 静态处理文件。`run` 会执行代码，请使用可信插件和依赖。
 
 在[支持内嵌运行模块协议 v1 的恒宇](https://github.com/Aionema/Aionema/blob/main/docs/guides/plugins.zh-CN.md)中，打开「插件」导入文件，安装 `demo.hello`，核对 `reply` 权限并启用。发送 `/demo.hello:hello Mira` 即可试用。宿主需要 Python，无需安装开发用的 SDK。
+
+## 准备收录资料
+
+用 `aionema-plugin catalog` 为刚才试过的插件包生成本地版本记录。以下仓库和提交号是练习用的占位值。
+
+```sh
+aionema-plugin catalog hello.aionema-plugin \
+  --out ../hello-preview/plugins \
+  --publisher "Example Team" \
+  --repository https://github.com/example/hello \
+  --revision 0123456789abcdef0123456789abcdef01234567 \
+  --notes-zh "新增可配置的问候语。" \
+  --notes-en "Add a configurable greeting." \
+  --released 2026-12-15 \
+  --platforms linux,macos,windows
+```
+
+命令只在本机写入 `index.json` 和对应版本的插件包。决定[申请收录](docs/guide.zh-CN.md#catalog)时，换用真实源码提交号，向 [Aionema/Aionema](https://github.com/Aionema/Aionema) 的 `plugins/` 目录提交拉取请求，交由维护者审核。
 
 ## 从示例开始
 

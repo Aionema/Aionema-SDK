@@ -23,7 +23,7 @@ python -m pip install --no-index --no-build-isolation .
 aionema-plugin --version
 ```
 
-On Windows PowerShell, create the environment with `py -3 -m venv .venv` and activate it with `.\.venv\Scripts\Activate.ps1`. The CLI reports `0.2.0-alpha.1`, recorded as `0.2.0a1` in Python metadata. You can also run `python -m aionema_plugin` directly from the repository root.
+On Windows PowerShell, create the environment with `py -3 -m venv .venv` and activate it with `.\.venv\Scripts\Activate.ps1`. The CLI reports `0.2.0-alpha.2`, recorded as `0.2.0a2` in Python metadata. You can also run `python -m aionema_plugin` directly from the repository root.
 
 ## Write a command
 
@@ -61,6 +61,24 @@ aionema-plugin run hello.aionema-plugin --text Mira --config '{"greeting":"Welco
 The packaged command returns `Welcome, Mira!`. The override applies to this run. `check`, `inspect`, `pack` and `unpack` read files without executing plugin code. Use `run` with trusted code and dependencies.
 
 In a [compatible Aionema host](https://github.com/Aionema/Aionema/blob/main/docs/guides/plugins.en.md), import the file under **Plugins**, install `demo.hello`, review `reply` and enable the plugin. Try `/demo.hello:hello Mira`. The host needs Python and support for the embedded runtime protocol v1. The developer SDK stays on your machine.
+
+## Prepare a catalog entry
+
+Use `aionema-plugin catalog` to create a local release record from the package you just tested. This exercise uses placeholder source details.
+
+```sh
+aionema-plugin catalog hello.aionema-plugin \
+  --out ../hello-preview/plugins \
+  --publisher "Example Team" \
+  --repository https://github.com/example/hello \
+  --revision 0123456789abcdef0123456789abcdef01234567 \
+  --notes-zh "新增可配置的问候语。" \
+  --notes-en "Add a configurable greeting." \
+  --released 2026-12-15 \
+  --platforms linux,macos,windows
+```
+
+The CLI writes `index.json` and a versioned package under the output directory. It runs offline and leaves submission to you. To [request a catalog review](docs/guide.en.md#catalog), use your actual source commit and open a pull request for `plugins/` in [Aionema/Aionema](https://github.com/Aionema/Aionema).
 
 ## Choose a starting point
 

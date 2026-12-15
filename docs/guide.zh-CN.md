@@ -4,7 +4,7 @@
 
 先写一条问候命令，用两组输入验证结果，再把一个 `.aionema-plugin` 文件交给部署者。下文的九个示例都使用合成数据，开发工具、聊天钩子或模型调用时无需启动恒宇。
 
-[第一条命令](#start) · [模板](#templates) · [测试](#tests) · [配置](#settings) · [工具](#tools) · [钩子](#hooks) · [事件](#events) · [历史与模型](#services) · [图片](#images) · [依赖](#wheels) · [发布](#release) · [排错](#debug)
+[第一条命令](#start) · [模板](#templates) · [测试](#tests) · [配置](#settings) · [工具](#tools) · [钩子](#hooks) · [事件](#events) · [历史与模型](#services) · [图片](#images) · [依赖](#wheels) · [发布](#release) · [申请收录](#catalog) · [排错](#debug)
 
 <a id="start"></a>
 
@@ -309,7 +309,7 @@ python -c "import hashlib, pathlib; print(hashlib.sha256(pathlib.Path('demo.hell
 - **试跑成品。** 对插件包执行 `run`，会运行包内的模块，预期返回 `Hello, Mira!`。对源码目录执行 `run` 时使用当前 SDK 的运行模块，解包后的目录也按此处理。
 - **交给部署者。** 提供插件包、源码提交号、所需权限、可选的 wheel 和一条示例命令，通过可信渠道提供整包 SHA-256。插件包是含 `manifest`、`code` 和 `runtime` 的 UTF-8 JSON 文件，总计最多 512 KiB。清单上限 64 KiB，入口文件和运行模块各上限 128 KiB。其他项目文件留在源码仓库。
 
-SDK 版本为 `0.2.0-alpha.1`，Python 元数据中记作 `0.2.0a1`。新插件和九个示例的版本均为 `0.1.0-alpha.1`。发布内容有变化时，保留插件 ID 并提高插件版本。更新内嵌运行模块也要提高版本。教程的下一版可以用 `0.1.0-alpha.2`。插件版本也可采用 `X.Y.Z`。
+SDK 版本为 `0.2.0-alpha.2`，Python 元数据中记作 `0.2.0a2`。新插件和九个示例的版本均为 `0.1.0-alpha.1`。发布内容有变化时，保留插件 ID 并提高插件版本。更新内嵌运行模块也要提高版本。教程的下一版可以用 `0.1.0-alpha.2`。插件版本也可采用 `X.Y.Z`。
 
 ### 在兼容宿主上验收
 
@@ -318,6 +318,47 @@ SDK 版本为 `0.2.0-alpha.1`，Python 元数据中记作 `0.2.0a1`。新插件�
 1. 打开「插件 → 导入原生包」，选择文件并点「导入本机目录」。搜索 `demo.hello` 并安装。新安装的插件默认停用。
 2. 在测试用 LifeId 上核对版本、配置和 `reply` 权限，点「授权并启用」。打开「调试组件」，给 `hello` 输入 `Mira` 并运行。调试时使用已保存的配置和临时空存储。
 3. 在本机测试会话中发送 `/demo.hello:hello Mira`，默认应收到 `Hello, Mira!`。命令名唯一且未被宿主保留时，可简写为 `/hello Mira`。测试完成后停用插件。
+
+<a id="catalog"></a>
+
+## 生成插件收录记录
+
+在 `hello` 目录中使用上面测过的插件包。以下发布者、仓库、提交号和日期都用于本机练习。命令静态解析文件，不执行插件，也不访问 GitHub。
+
+```sh
+aionema-plugin catalog demo.hello-0.1.0-alpha.1.aionema-plugin \
+  --out ../catalog-preview/plugins \
+  --publisher "Example Team" \
+  --repository https://github.com/example/hello \
+  --revision 0123456789abcdef0123456789abcdef01234567 \
+  --notes-zh "新增可配置的问候语。" \
+  --notes-en "Add a configurable greeting." \
+  --released 2026-12-15 \
+  --platforms linux,macos,windows
+aionema-plugin inspect ../catalog-preview/plugins/packages/demo.hello/0.1.0-alpha.1.aionema-plugin
+```
+
+打开 `../catalog-preview/plugins/index.json`。索引格式为 `aionema.catalog.v1`，`releases` 中有一条记录。把记录里的 `manifest` 和 `runtime` 与检查结果比对，再根据原包核对 `sha256` 和 `bytes`。整包哈希覆盖全部原始字节，包括空白字符。运行模块哈希只覆盖内嵌模块源码。
+
+也可以把输入换成源码目录，命令会像 `pack` 一样使用当前 SDK 打包。要交付与测试时字节完全相同的文件，直接传入测过的插件包。
+
+| 参数 | 填写内容 |
+| --- | --- |
+| `--out` | 目标 `plugins/` 目录。目录不存在时自动创建，已有索引时追加一条记录。 |
+| `--publisher` 和 `--repository` | 发布者名称最多 100 个字符。仓库使用 `https://github.com/owner/repo`，末尾不带斜杠或 `.git`。同一插件 ID 的这两项保持不变。 |
+| `--revision` | 插件源码的完整 Git 提交号，使用 40 或 64 位小写十六进制字符。 |
+| `--released` | 真实存在的日期，格式为 `YYYY-MM-DD`。 |
+| `--notes-zh` 和 `--notes-en` | 中英文说明均须填写，每种语言最多 1,000 个字符。新增权限或依赖时请写明。 |
+| `--platforms` | 用英文逗号分隔平台名称，至少一项且不能重复。省略时默认三个平台都支持。按实际支持情况填写。 |
+
+索引最多包含 2,048 个版本，总大小不超过 8 MiB。一个插件 ID 和版本号只能对应一条记录，已撤回的版本也保留。命令不会覆盖已有插件包。发布更新时，提高插件版本并重新验证。
+
+### 向恒宇申请收录
+
+1. 正式发布前选用自己的插件 ID，`demo.*` 和 `dev.*` 留作本机练习。从已审查的插件源码构建，在插件仓库用 `git status --short` 核对改动，用 `git rev-parse HEAD` 取得提交号。
+2. 在最新的 [Aionema/Aionema](https://github.com/Aionema/Aionema) 工作副本中新建分支。将 `--out` 指向该副本的 `plugins/` 目录。例如，两个项目并排存放时，可在插件目录中填写 `../Aionema/plugins`。换用真实发布者、仓库、提交号、日期、平台和更新说明，执行命令，向现有索引追加本次记录。
+3. 检查 `plugins/index.json` 的改动和新增的 `plugins/packages/<id>/<version>.aionema-plugin`。核对清单、权限、依赖和两项哈希。对外分享的代码和合成测试输入须适合公开。
+4. 决定提交时，把这两个文件放入发往 `Aionema/Aionema` 的拉取请求。附上源码提交链接、可复现的测试步骤和预期结果，供维护者审核。Git 提交、上传与发起审核都由开发者自行操作。
 
 <a id="debug"></a>
 

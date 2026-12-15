@@ -1,5 +1,6 @@
-"""Synthetic, dependency-free SDK checks. Run from sdk/python with unittest discover -s tests."""
+"""Synthetic, dependency-free SDK checks. Run from the checkout root with unittest discover -s tests."""
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -55,6 +56,149 @@ class PluginTests(unittest.TestCase):
         if not success:
             self.assertEqual(result.stdout, b"")
         return result.stdout
+
+    def catalog(self, source, out, *, success=True, **changes):
+        options = dict(publisher="Night Sky", repository="https://github.com/Night-Sky/hello",
+                       revision="ab" * 20, notes_zh="添加问候命令。", notes_en="Add a greeting.",
+                       released="2026-12-15")
+        options.update(changes)
+        flags = [part for key, value in options.items() for part in ("--" + key.replace("_", "-"), value)]
+        return self.cli("catalog", source, "--out", out, *flags, success=success)
+
+    def test_catalog_scaffold_matches_pack_and_never_executes_code(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, out = root / "hello", root / "plugins"
+            self.cli("new", source, "--id", "demo.hello")
+            code = source / "plugin.py"
+            code.write_text("raise RuntimeError('do not import')\n" + code.read_text("utf-8"),
+                            encoding="utf-8")
+            self.catalog(source, out)
+            package = out / "packages/demo.hello/0.1.0-alpha.1.aionema-plugin"
+            packed = root / "check.aionema-plugin"
+            self.cli("pack", source, "-o", packed)
+            raw = package.read_bytes()
+            self.assertEqual(raw, packed.read_bytes())
+            runtime = json.loads(raw)["runtime"]
+            index = out / "index.json"
+            expected = {
+                "manifest": json.loads((source / "manifest.json").read_bytes()),
+                "publisher": "Night Sky", "repository": "https://github.com/Night-Sky/hello",
+                "source_revision": "ab" * 20, "released": "2026-12-15",
+                "notes": {"zh-CN": "添加问候命令。", "en": "Add a greeting."},
+                "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw),
+                "runtime": {"protocol": 1, "version": __release__,
+                            "sha256": hashlib.sha256(runtime["source"].encode()).hexdigest()},
+                "withdrawn": False, "platforms": ["linux", "macos", "windows"],
+            }
+            self.assertEqual(json.loads(index.read_bytes()),
+                             {"format": "aionema.catalog.v1", "releases": [expected]})
+            before = index.read_bytes()
+            self.catalog(source, out, notes_en="Different notes", success=False)
+            self.assertEqual((index.read_bytes(), package.read_bytes()), (before, raw))
+            self.assertEqual(set(out.iterdir()), {index, out / "packages"})
+
+    def test_catalog_preserves_packaged_bytes_and_appends_under_the_same_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            package, out = root / "demo.aionema-plugin", root / "plugins"
+            self.cli("pack", UNITS, "-o", package)
+            original = json.loads(package.read_bytes())
+            runtime = original["runtime"]
+            runtime["source"] += "\nraise RuntimeError('do not run')\n"
+            runtime["sha256"] = hashlib.sha256(runtime["source"].encode()).hexdigest()
+            raw = b" \r\n" + json.dumps(original, ensure_ascii=False, indent=1).encode() + b"\r\n"
+            package.write_bytes(raw)
+            self.catalog(package, out, revision="e" * 64, platforms="windows,linux")
+            index = out / "index.json"
+            before = index.read_bytes()
+            first, = json.loads(before)["releases"]
+            path = out / "packages/demo.units" / (first["manifest"]["version"] + ".aionema-plugin")
+            self.assertEqual(path.read_bytes(), raw)
+            self.assertEqual(first["sha256"], hashlib.sha256(raw).hexdigest())
+            self.assertEqual(first["bytes"], len(raw))
+            self.assertEqual(first["platforms"], ["windows", "linux"])
+            self.assertEqual(first["source_revision"], "e" * 64)
+            self.assertEqual(first["runtime"]["sha256"], runtime["sha256"])
+            original["manifest"]["version"] = "0.3.0"
+            package.write_bytes(json.dumps(original).encode())
+            self.catalog(package, out, publisher="Different", success=False)
+            self.catalog(package, out, repository="https://github.com/Night-Sky/other", success=False)
+            self.assertEqual(index.read_bytes(), before)
+            self.catalog(package, out)
+            a, b = json.loads(index.read_bytes())["releases"]
+            self.assertEqual(first, a)
+            self.assertEqual(b["manifest"]["version"], "0.3.0")
+            self.assertEqual(path.read_bytes(), raw)
+
+    def test_catalog_rejects_invalid_metadata_and_package_without_replacing_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            package, out = root / "demo.aionema-plugin", root / "plugins"
+            self.cli("pack", UNITS, "-o", package)
+            for change in (
+                dict(revision="A" * 40), dict(revision="0" * 41), dict(released="2026-02-29"),
+                dict(released="20261201"), dict(notes_en=" "), dict(notes_zh="星" * 1001),
+                dict(publisher="x" * 101), dict(publisher="team\x01"), dict(platforms=""),
+                dict(platforms="linux,linux"), dict(platforms="ios"),
+                *(dict(repository="https://github.com/" + suffix) for suffix in
+                  ("A/name.git", "A/name/", "A/..", "A--B/name", "A/repo?x", "A/name/subdir")),
+            ):
+                with self.subTest(change=change):
+                    self.catalog(package, out, success=False, **change)
+            raw = package.read_bytes()
+            for group, key, value in (
+                ("manifest", "version", "../1.0.0"), ("manifest", "version", "1.2"),
+                ("manifest", "id", "../escape"), ("manifest", "id", "Demo.Example"),
+                ("runtime", "protocol", 2), ("runtime", "version", "1.0.0"),
+                ("runtime", "sha256", "0" * 64),
+            ):
+                data = json.loads(raw)
+                data[group][key] = value
+                package.write_bytes(json.dumps(data).encode())
+                self.catalog(package, out, success=False)
+            self.assertFalse((out / "index.json").exists())
+            self.assertFalse((out / "packages").exists())
+            self.assertFalse((out / ".index.json.lock").exists())
+
+    def test_catalog_blocks_collisions_and_invalid_indexes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = root / "plugins"
+            out.mkdir()
+            index = out / "index.json"
+            for data in (b"{}", b'{"format":"aionema.catalog.v1","releases":[],"releases":[]}',
+                         b'{"format":"aionema.catalog.v1","releases":[{}]}',
+                         b" " * (8 * 1024 * 1024 + 1)):
+                index.write_bytes(data)
+                self.catalog(UNITS, out, success=False)
+                self.assertEqual(index.read_bytes(), data)
+                self.assertFalse((out / "packages").exists())
+            index.write_bytes(b'{"format":"aionema.catalog.v1","releases":[]}')
+            version = json.loads((UNITS / "manifest.json").read_bytes())["version"]
+            target = out / "packages/demo.units" / (version + ".aionema-plugin")
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"existing artifact")
+            self.catalog(UNITS, out, success=False)
+            self.assertEqual(target.read_bytes(), b"existing artifact")
+            self.assertEqual(json.loads(index.read_bytes())["releases"], [])
+
+    def test_catalog_rejects_symlinked_outputs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside"
+            outside.mkdir()
+            for i, subpath in enumerate(("", "packages", "packages/demo.units", "index.json")):
+                out = root / str(i)
+                link = out / subpath
+                link.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    link.symlink_to(outside, target_is_directory=True)
+                except OSError as exc:
+                    self.skipTest(f"cannot create symbolic links here: {exc}")
+                self.catalog(UNITS, out, success=False)
+                self.assertTrue(link.is_symlink())
+                self.assertEqual(list(outside.iterdir()), [])
 
     def test_command_model_service_uses_one_bounded_request(self):
         plugin = Plugin()
@@ -257,7 +401,6 @@ class PluginTests(unittest.TestCase):
                     self.assertTrue(out["blocked"])
 
     def test_runtime_is_pinned_reviewable_and_loaded_from_the_package(self):
-        import hashlib
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "hello.aionema-plugin"
             unpacked = Path(temp) / "review"

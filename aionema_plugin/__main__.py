@@ -1,16 +1,18 @@
-"""Create, inspect, package and explicitly simulate native plugins."""
+"""Create, inspect, simulate and prepare native plugins for release."""
 
 from __future__ import annotations
 
 import argparse
 import ast
 import base64
+from datetime import date
 import hashlib
 from importlib.resources import files
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -27,6 +29,10 @@ EXTENSION = ".aionema-plugin"
 SOURCE_LIMIT = 128 * 1024
 MANIFEST_LIMIT = 64 * 1024
 PACKAGE_LIMIT = 512 * 1024
+CATALOG_FORMAT = "aionema.catalog.v1"
+CATALOG_LIMIT = 8 * 1024 * 1024
+RELEASE_LIMIT = 2048
+PLATFORMS = ("linux", "macos", "windows")
 _ID = re.compile(r"[a-z][a-z0-9._-]{2,79}")
 _PART = r"(0|[1-9][0-9]{0,9})"
 _VERSION = re.compile(rf"{_PART}\.{_PART}\.{_PART}(?:-alpha\.{_PART})?")
@@ -53,12 +59,16 @@ def _fields(obj: object, names: str, where: str, optional: str = "") -> None:
              f"unexpected or missing {where} fields")
 
 
-def _read(path: Path, limit: int) -> str:
+def _read_bytes(path: Path, limit: int) -> bytes:
     _require(not path.is_symlink() and path.is_file(), "expected a regular plugin file")
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
     _require(len(data) <= limit, f"file exceeds {limit} bytes")
-    return data.decode("utf-8")
+    return data
+
+
+def _read(path: Path, limit: int) -> str:
+    return _read_bytes(path, limit).decode("utf-8")
 
 
 def _list(items: object, name: str, limit: int) -> list:
@@ -224,14 +234,23 @@ def _sha(source: str) -> str:
     return hashlib.sha256(source.encode("utf-8")).hexdigest()
 
 
-def _validate_runtime(runtime: dict) -> None:
-    _fields(runtime, "version protocol source sha256", "runtime")
+def _digest(value: object) -> bool:
+    return type(value) is str and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+
+def _runtime_info(runtime: dict) -> None:
     _require(type(runtime["protocol"]) is int and runtime["protocol"] == PROTOCOL,
              "unsupported plugin runtime protocol")
     version = runtime["version"]
     match = _VERSION.fullmatch(version) if type(version) is str else None
     _require(match and match[1] == "0" and match[4] and all(int(n) < 2**32 for n in match.groups()),
-             "expected an SDK release such as 0.2.0-alpha.1")
+             f"expected an SDK release such as {__release__}")
+    _require(_digest(runtime["sha256"]), "invalid runtime SHA-256")
+
+
+def _validate_runtime(runtime: dict) -> None:
+    _fields(runtime, "version protocol source sha256", "runtime")
+    _runtime_info(runtime)
     source = _text(runtime["source"], SOURCE_LIMIT, "runtime source")
     _require(source.strip() and runtime["sha256"] == _sha(source), "runtime SHA-256 mismatch")
     try:
@@ -260,20 +279,126 @@ def _unpack(package: dict, directory: Path) -> None:
             out.write(data.encode("utf-8"))
 
 
-def _package(path: Path) -> dict:
+def _package(path: Path) -> tuple[dict, bytes]:
+    """Parse once and preserve the original bytes of an existing package."""
     _require(not path.is_symlink(), "plugin paths must not be symbolic links")
+    raw = None
     if path.is_dir():
         package = {"manifest": _decode(_read(path / "manifest.json", MANIFEST_LIMIT)),
                    "code": _read(path / "plugin.py", SOURCE_LIMIT), "runtime": _runtime()}
     else:
         _require(path.suffix == EXTENSION, "expected a plugin directory or .aionema-plugin file")
-        package = _decode(_read(path, PACKAGE_LIMIT))
+        raw = _read_bytes(path, PACKAGE_LIMIT)
+        package = _decode(raw)
         _fields(package, "manifest code runtime", "package")
     _validate_runtime(package["runtime"])
     _check_code(package["code"], _manifest(package["manifest"]))
     _require(len(_encode(package["manifest"])) <= MANIFEST_LIMIT, "manifest exceeds 64 KiB")
-    _require(len(_encode(package)) + 1 <= PACKAGE_LIMIT, "package exceeds 512 KiB")
-    return package
+    if raw is None:
+        raw = _encode(package)
+    _require(len(raw) <= PACKAGE_LIMIT, "package exceeds 512 KiB")
+    return package, raw
+
+
+def _release_key(release: dict) -> tuple[str, str]:
+    """Validate metadata on both existing records and the new submission."""
+    _fields(release, "manifest publisher repository source_revision released notes sha256 "
+            "bytes runtime withdrawn platforms", "release")
+    manifest = release["manifest"]
+    _manifest(manifest)
+    _require(len(_encode(manifest)) <= MANIFEST_LIMIT, "manifest exceeds 64 KiB")
+    _label(release["publisher"], "publisher", 100)
+    _fields(release["notes"], "zh-CN en", "notes")
+    for language, note in release["notes"].items():
+        _label(note, f"{language} release notes", 1000)
+    repository = re.fullmatch(r"https://github\.com/([a-zA-Z0-9-]{1,39})/([a-zA-Z0-9._-]{1,100})",
+                              release["repository"])
+    _require(repository and not repository[1].startswith("-") and not repository[1].endswith("-")
+             and "--" not in repository[1] and repository[2] not in {".", ".."}
+             and not repository[2].lower().endswith(".git"), "expected https://github.com/owner/repo")
+    _require(re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", release["source_revision"]),
+             "expected a lowercase 40- or 64-digit Git revision")
+    try:
+        day = date.fromisoformat(release["released"])
+    except (TypeError, ValueError):
+        day = None
+    _require(day and day.isoformat() == release["released"], "expected a valid release date YYYY-MM-DD")
+    _require(type(release["withdrawn"]) is bool, "withdrawn must be a boolean")
+    platforms = _list(release["platforms"], "platforms", len(PLATFORMS))
+    _require(platforms and all(p in PLATFORMS for p in platforms) and len(set(platforms)) == len(platforms),
+             "choose a nonempty list without duplicates from linux,macos,windows")
+    _require(_digest(release["sha256"]) and type(release["bytes"]) is int
+             and 0 < release["bytes"] <= PACKAGE_LIMIT, "invalid package digest or size")
+    _fields(release["runtime"], "version protocol sha256", "runtime")
+    _runtime_info(release["runtime"])
+    return manifest["id"], manifest["version"]
+
+
+def _updated_index(path: Path, release: dict) -> bytes:
+    index = (_decode(_read_bytes(path, CATALOG_LIMIT)) if os.path.lexists(path)
+             else {"format": CATALOG_FORMAT, "releases": []})
+    _fields(index, "format releases", "catalog")
+    _require(index["format"] == CATALOG_FORMAT, "unsupported catalog format")
+    entries = _list(index["releases"], "releases", RELEASE_LIMIT)
+    _require(len(entries) < RELEASE_LIMIT, "catalog already contains 2048 releases")
+    entries.append(release)
+    owners = {}
+    seen = set()
+    for entry in entries:
+        key = _release_key(entry)
+        _require(key not in seen, "a release with this plugin ID and version already exists")
+        seen.add(key)
+        owner = entry["publisher"], entry["repository"]
+        _require(owners.setdefault(key[0], owner) == owner,
+                 "publisher and repository must stay the same for each plugin ID")
+    data = (json.dumps(index, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    _require(len(data) <= CATALOG_LIMIT, "catalog index exceeds 8 MiB")
+    return data
+
+
+def _catalog_directory(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    info = path.lstat()
+    _require(stat.S_ISDIR(info.st_mode)
+             and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+             "catalog output must use real directories")
+
+
+def _catalog(args: argparse.Namespace, package: dict, raw: bytes) -> Path:
+    release = {
+        "manifest": package["manifest"], "publisher": args.publisher, "repository": args.repository,
+        "source_revision": args.revision, "released": args.released,
+        "notes": {"zh-CN": args.notes_zh, "en": args.notes_en},
+        "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw),
+        "runtime": _summary(package)["runtime"], "withdrawn": False,
+        "platforms": args.platforms.split(","),
+    }
+    root = args.out
+    _catalog_directory(root)
+    index = root / "index.json"
+    # An exclusive staging file serializes local writers until the atomic rename.
+    pending = root / ".index.json.lock"
+    stream = pending.open("xb")
+    try:
+        with stream:
+            stream.write(_updated_index(index, release))
+        manifest = release["manifest"]
+        directory = root / "packages" / manifest["id"]
+        _catalog_directory(directory.parent)
+        _catalog_directory(directory)
+        target = directory / (manifest["version"] + EXTENSION)
+        output = target.open("xb")
+        try:
+            with output:
+                output.write(raw)
+            pending.replace(index)
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+    except BaseException:
+        pending.unlink(missing_ok=True)
+        raise
+    return target
 
 
 def _new(path: Path, identifier: str | None, kind: str) -> None:
@@ -519,6 +644,19 @@ def _parser() -> argparse.ArgumentParser:
     new.add_argument("path", type=Path, metavar="DIR")
     new.add_argument("--id", dest="identifier", help="plugin ID, for example demo.hello")
     new.add_argument("--kind", choices=_KINDS, default="command")
+    catalog = commands.add_parser(
+        "catalog", help="prepare a local catalog entry and package for review",
+        description="Append one release to a local plugins/ directory without executing or uploading code.",
+    )
+    catalog.add_argument("path", type=Path, help="plugin directory or .aionema-plugin file")
+    catalog.add_argument("--out", type=Path, required=True, metavar="DIR", help="catalog plugins/ directory")
+    catalog.add_argument("--publisher", required=True, help="publisher name")
+    catalog.add_argument("--repository", required=True, help="https://github.com/owner/repo")
+    catalog.add_argument("--revision", required=True, help="full lowercase Git commit ID")
+    catalog.add_argument("--notes-zh", required=True, help="release notes in Simplified Chinese")
+    catalog.add_argument("--notes-en", required=True, help="release notes in English")
+    catalog.add_argument("--released", required=True, metavar="YYYY-MM-DD", help="release date")
+    catalog.add_argument("--platforms", default=",".join(PLATFORMS), help="default: linux,macos,windows")
     for name, description in (
         ("check", "inspect a manifest and Python syntax without running the plugin"),
         ("inspect", "print the manifest, entry digest and SDK metadata without executing code"),
@@ -558,10 +696,12 @@ def main() -> int:
         if args.action == "new":
             _new(args.path, args.identifier, args.kind)
             return 0
-        package = _package(args.path)
+        package, raw = _package(args.path)
         manifest = package["manifest"]
         if args.action == "check":
             print(f"OK {manifest['id']} {manifest['version']} ({len(manifest['components'])} components)")
+        elif args.action == "catalog":
+            print(_catalog(args, package, raw))
         elif args.action == "inspect":
             sys.stdout.buffer.write(_encode(_summary(package)) + b"\n")
         elif args.action == "unpack":
@@ -572,7 +712,7 @@ def main() -> int:
             path = args.output or Path(f"{manifest['id']}-{manifest['version']}{EXTENSION}")
             _require(path.suffix == EXTENSION, "output name must end with .aionema-plugin")
             with path.open("xb") as out:
-                out.write(_encode(package))
+                out.write(raw)
             print(path)
         else:
             sys.stdout.buffer.write(_run(package, args) + b"\n")

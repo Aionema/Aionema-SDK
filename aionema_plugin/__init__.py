@@ -16,7 +16,7 @@ from types import MappingProxyType
 from typing import BinaryIO, Callable, Iterator, Mapping, MutableMapping
 
 __all__ = ["PROTOCOL", "Candidate", "Config", "Context", "Event", "HookResult", "Image", "LLM", "Message", "Messages", "Plugin", "PluginError", "Storage"]
-__release__ = "0.2.0-alpha.1"
+__release__ = "0.2.0-alpha.2"
 PROTOCOL = 1
 # Wheel names and Python metadata use the normalized PEP 440 spelling.
 __version__ = __release__.replace("-alpha.", "a")

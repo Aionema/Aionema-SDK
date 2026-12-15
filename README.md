@@ -30,4 +30,10 @@ python3 -m aionema_plugin run examples/units --kind tool --arguments '{"value":5
 
 `"text":"3.11 mi"` · [处理函数 / Handler](examples/units/plugin.py) · [清单 / Manifest](examples/units/manifest.json)
 
+## 申请收录 · Submit a plugin
+
+用 `aionema-plugin catalog` [在本地生成版本记录](docs/guide.zh-CN.md#catalog)和插件包。准备好后，可向 [Aionema/Aionema](https://github.com/Aionema/Aionema) 的 `plugins/` 目录提交拉取请求，交由维护者审核。
+
+Use `aionema-plugin catalog` to [prepare a release entry and package locally](docs/guide.en.md#catalog). When ready, open a pull request for `plugins/` in [Aionema/Aionema](https://github.com/Aionema/Aionema) for maintainer review.
+
 [创建第一个插件](README.zh-CN.md) · [Create your first plugin](README.en.md) · [Protocol](docs/protocol.md) · [Maintainers](docs/maintainers.md) · [AGPL-3.0-only](LICENSE)
