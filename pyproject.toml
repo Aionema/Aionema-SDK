@@ -1,0 +1,22 @@
+[build-system]
+requires = []
+build-backend = "build_sdk"
+backend-path = ["."]
+
+[project]
+name = "aionema-plugin"
+dynamic = ["version"]
+description = "Python SDK, simulator and packager for Aionema plugins"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+aionema-plugin = "aionema_plugin.__main__:main"
+
+[project.urls]
+Source = "https://github.com/Aionema/Aionema-SDK"
+Documentation = "https://github.com/Aionema/Aionema-SDK/tree/main/docs"
+Issues = "https://github.com/Aionema/Aionema-SDK/issues"
